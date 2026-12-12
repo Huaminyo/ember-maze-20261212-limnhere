@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMBER MAZE — Escape the Burning Labyrinth</title>
+<style>
+*{box-sizing:border-box;margin:0}body{background:#0b0714;color:#f5ead9;font-family:Georgia,serif;overflow:hidden}
+#wrap{display:flex;height:100vh}canvas{flex:1;min-width:0;background:radial-gradient(circle at 50% 40%,#2a1538,#0b0714 75%)}
+#side{width:300px;padding:22px;background:linear-gradient(180deg,#1d102e,#120a20);border-left:3px solid #ff9a3c}
+h1{font-size:42px;letter-spacing:2px;color:#ffb347;text-shadow:0 0 24px #ff6a00}h2{font-size:15px;letter-spacing:4px;color:#c9a7ff;margin:4px 0 18px}
+.stat{background:#ffffff14;border:1px solid #ffffff2a;border-radius:12px;padding:12px;margin:10px 0;font-family:Arial}
+.stat b{font-size:28px;color:#ffd166}.bar{height:10px;background:#0008;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#ff6a00,#ffd166)}
+button{width:100%;padding:13px;margin:6px 0;border:0;border-radius:10px;background:#ff7b1c;color:#fff;font-weight:bold;font-size:16px;cursor:pointer}
+p{font-family:Arial;line-height:1.55;color:#e8dcc8;font-size:14px}.keys{font-family:monospace;background:#0007;padding:10px;border-radius:8px}
+@media(max-width:760px){#side{display:none}}
+</style></head><body><div id="wrap"><canvas id="c"></canvas><aside id="side">
+<h1>EMBER<br>MAZE</h1><h2>ESCAPE THE BURNING LABYRINTH</h2>
+<div class="stat">LEVEL <b id="lv">1</b> &nbsp; SCORE <b id="sc">0</b></div>
+<div class="stat">⏱ TIME <b id="tm">90</b>s<div class="bar"><i id="tb" style="width:100%"></i></div></div>
+<div class="stat">🗝 KEYS <b id="ky">0/3</b> &nbsp; ❤️ <b id="hp">3</b></div>
+<p>Collect <b>3 ember keys</b>, dodge the <b>shadow hunters</b>, reach the glowing gate before the maze burns down. Every level grows larger, darker, faster.</p><br>
+<p class="keys">WASD / Arrow keys — move<br>Shift — sprint &nbsp; R — restart<br>Touch — swipe to move</p><br>
+<button onclick="newGame()">▶ NEW ESCAPE</button><button onclick="level++ ,start()">NEXT LEVEL →</button>
+<p id="msg">The gate is locked. Find the keys.</p></aside></div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');let W,H,level=1,score=0;
+let maze,cols,rows,cell,px,py,keys,enemies,time,hp,got,over,parts=[],seen=new Set();
+function resize(){W=cv.width=cv.clientWidth;H=cv.height=cv.clientHeight}addEventListener('resize',resize);
+function gen(){cols=15+level*2;rows=11+level;cell=Math.min(W/cols,H/rows);
+ maze=Array.from({length:rows},()=>Array(cols).fill(1));let st=[[1,1]];maze[1][1]=0;
+ while(st.length){let[cx,cy]=st[st.length-1],ns=[];
+  for(let[dx,dy]of[[2,0],[-2,0],[0,2],[0,-2]]){let nx=cx+dx,ny=cy+dy;
+   if(nx>0&&ny>0&&nx<cols-1&&ny<rows-1&&maze[ny][nx])ns.push([nx,ny,dx,dy])}
+  if(!ns.length){st.pop();continue}let[nx,ny,dx,dy]=ns[Math.random()*ns.length|0];
+  maze[cy+dy/2][cx+dx/2]=0;maze[ny][nx]=0;st.push([nx,ny])}
+ // knock extra loops so hunters can be dodged
+ for(let i=0;i<cols*rows/14;i++){let a=1+Math.random()*(cols-2)|0,b=1+Math.random()*(rows-2)|0;maze[b][a]=0}
+}
+function free(){let a,b;do{a=Math.random()*cols|0;b=Math.random()*rows|0}while(maze[b][a]||(a<3&&b<3));return[a,b]}
+function start(){resize();gen();px=1.5;py=1.5;got=0;hp=3;time=75+level*15;over=false;parts=[];
+ seen=new Set();keys=[free(),free(),free()];enemies=Array.from({length:2+level},()=>{let[a,b]=free();return{x:a+.5,y:b+.5,s:.018+level*.004}});
+ document.getElementById('lv').textContent=level;msg('The gate is locked. Find the keys.')}
+function newGame(){level=1;score=0;start()}
+function msg(t){document.getElementById('msg').textContent=t}
+let held={};addEventListener('keydown',e=>{held[e.key.toLowerCase()]=1;if(e.key=='r')start()});
+addEventListener('keyup',e=>held[e.key.toLowerCase()]=0);
+let tx,ty;cv.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY});
+cv.addEventListener('touchmove',e=>{let dx=e.touches[0].clientX-tx,dy=e.touches[0].clientY-ty;
+ held={};if(Math.abs(dx)>Math.abs(dy))held[dx>0?'d':'a']=1;else held[dy>0?'s':'w']=1});
+function solid(nx,ny){return maze[Math.floor(ny)]?.[Math.floor(nx)]!==0}
+function move(o,dx,dy){if(!solid(o.x+dx+Math.sign(dx)*.3,o.y))o.x+=dx;if(!solid(o.x,o.y+dy+Math.sign(dy)*.3))o.y+=dy}
+let last=performance.now();
+function loop(now){let dt=Math.min(50,now-last)/16.7;last=now;
+ if(!over){time-=dt/60;if(time<=0){over=true;msg('🔥 The maze burned down. Press NEW ESCAPE.')}
+  let sp=(held.shift?.11:.065)*dt,dx=(held.d||held.arrowright?sp:0)-(held.a||held.arrowleft?sp:0),
+      dy=(held.s||held.arrowdown?sp:0)-(held.w||held.arrowup?sp:0);
+  let p={x:px,y:py};move(p,dx,dy);px=p.x;py=p.y;
+  keys=keys.filter(([a,b])=>{if(Math.hypot(px-a-.5,py-b-.5)<.55){got++;score+=250;burst(a+.5,b+.5,'#ffd166');msg('🗝 Key '+got+'/3'+(got==3?' — GATE OPEN! Run!':''));return false}return true});
+  for(let e of enemies){ // BFS-free hunter: greedy with wall slide
+   let vx=Math.sign(px-e.x)*e.s*dt,vy=Math.sign(py-e.y)*e.s*dt;move(e,vx,vy);
+   if(Math.hypot(px-e.x,py-e.y)<.45){hp--;burst(px,py,'#ff3355');px=1.5;py=1.5;
+    msg('👁 Caught! '+hp+' hearts left.');if(hp<=0){over=true;msg('💀 The shadows win. Press NEW ESCAPE.')}}}
+  if(got==3&&Math.hypot(px-cols+1.5,py-rows+1.5)<.7){score+=1000+Math.round(time)*10;level++;msg('🏆 ESCAPED! Level '+level);start()}
+ }
+ draw();requestAnimationFrame(loop)}
+function burst(a,b,col){for(let i=0;i<26;i++)parts.push({x:a,y:b,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,l:1,col})}
+function draw(){x.clearRect(0,0,W,H);let ox=(W-cols*cell)/2,oy=(H-rows*cell)/2;
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){if(!maze[j][i])continue;
+  let g=x.createLinearGradient(ox+i*cell,oy+j*cell,ox+i*cell,oy+(j+1)*cell);
+  g.addColorStop(0,'#5b2a86');g.addColorStop(1,'#2a1445');x.fillStyle=g;
+  x.fillRect(ox+i*cell+1,oy+j*cell+1,cell-2,cell-2);
+  x.fillStyle='#ff9a3c55';x.fillRect(ox+i*cell+1,oy+j*cell+1,cell-2,3)}
+ // gate
+ let gx=ox+(cols-1.5)*cell,gy=oy+(rows-1.5)*cell;
+ x.font=cell+'px serif';x.textAlign='center';x.textBaseline='middle';
+ x.shadowColor=got==3?'#00ffcc':'#ff3355';x.shadowBlur=26;x.fillText(got==3?'🚪':'🔒',gx,gy);x.shadowBlur=0;
+ for(let[a,b]of keys){x.shadowColor='#ffd166';x.shadowBlur=22;x.fillText('🗝',ox+(a+.5)*cell,oy+(b+.5)*cell)}
+ x.shadowBlur=0;
+ for(let e of enemies){x.shadowColor='#ff0044';x.shadowBlur=24;x.fillText('👁',ox+e.x*cell,oy+e.y*cell)}
+ x.shadowColor='#ffb347';x.shadowBlur=30;x.fillText('🧙',ox+px*cell,oy+py*cell);x.shadowBlur=0;
+ // torchlight fog
+ let rg=x.createRadialGradient(ox+px*cell,oy+py*cell,cell*1.2,ox+px*cell,oy+py*cell,cell*6.5);
+ rg.addColorStop(0,'rgba(0,0,0,0)');rg.addColorStop(1,'rgba(5,2,12,.52)');x.fillStyle=rg;x.fillRect(0,0,W,H);
+ parts=parts.filter(p=>p.l>0);for(let p of parts){p.x+=p.vx;p.y+=p.vy;p.l-=.03;
+  x.globalAlpha=p.l;x.fillStyle=p.col;x.beginPath();x.arc(ox+p.x*cell,oy+p.y*cell,4,0,7);x.fill()}x.globalAlpha=1;
+ seen.add((px|0)+','+(py|0));
+ // explored minimap (fills as you go)
+ let mw=cols*7,mh=rows*7,mx=14,my=H-mh-14;x.fillStyle='rgba(10,5,20,.82)';x.fillRect(mx-5,my-22,mw+10,mh+27);
+ x.fillStyle='#ffd166';x.font='bold 11px Arial';x.textAlign='left';x.fillText('MAP '+seen.size+' explored',mx,my-8);
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){if(!seen.has(i+','+j))continue;
+  x.fillStyle=maze[j][i]?'#7b4bb5':'#ffe9b8';x.fillRect(mx+i*7,my+j*7,6,6)}
+ x.fillStyle='#00ffcc';x.fillRect(mx+(cols-2)*7,my+(rows-2)*7,6,6);
+ x.fillStyle='#ff7b1c';x.beginPath();x.arc(mx+px*7,my+py*7,4,0,7);x.fill();x.textAlign='center';
+ document.getElementById('sc').textContent=score;document.getElementById('tm').textContent=Math.max(0,Math.ceil(time));
+ document.getElementById('tb').style.width=Math.max(0,time/(75+level*15)*100)+'%';
+ document.getElementById('ky').textContent=got+'/3';document.getElementById('hp').textContent='❤️'.repeat(Math.max(0,hp));
+ if(over){x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,0,W,H);x.fillStyle='#ffd166';
+  x.font='bold 54px Georgia';x.fillText('EMBER MAZE',W/2,H/2-20);x.font='24px Arial';x.fillStyle='#fff';
+  x.fillText('Score '+score+' — press NEW ESCAPE',W/2,H/2+30)}}
+start();requestAnimationFrame(loop);
+</script></body></html>
